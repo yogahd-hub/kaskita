@@ -948,3 +948,13 @@ select {
   flex-direction: column;
   gap: 14px;
 }
+
+/* Isi lembar bawah tidak boleh terjepit saat layar pendek; tombol Simpan tetap terlihat. */
+.sheet-body > * {
+  flex-shrink: 0;
+}
+.sheet-body > .btn-primary.btn-block {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -10px 16px var(--bg);
+}
