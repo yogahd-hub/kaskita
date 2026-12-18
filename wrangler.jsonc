@@ -12,5 +12,6 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "kaskita-db", "database_id": "20757572-0748-469e-90c3-7902174d5df1" }
   ],
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

@@ -136,6 +136,38 @@ check((await api(null, 'POST', '/api/login', { user: 'istri', pin: '1111' })).st
 const aud = (await api('suami', 'GET', '/api/audit')).data.audit;
 check(aud.some((a) => a.action === 'reset_pin') && aud.some((a) => a.action === 'penyesuaian'), 'riwayat tercatat');
 
+// Pos Anggaran
+const pm = month;
+check((await api('suami', 'PUT', '/api/budgets', { month: pm, category_id: cat('makan'), owner: 'bersama', amount: 1_500_000 })).status === 200, 'atur pos makan');
+check((await api('suami', 'PUT', '/api/budgets', { month: pm, category_id: cat('gaji'), owner: 'bersama', amount: 5 })).status === 400, 'pos untuk kategori pemasukan ditolak');
+check((await api('suami', 'PUT', '/api/budgets', { month: pm, category_id: cat('makan'), owner: 'bersama', amount: 2_000_000 })).status === 200, 'ubah jatah pos (tanpa duplikat)');
+await api('suami', 'POST', '/api/transactions', { kind: 'keluar', amount: 400_000, date: today, category_id: cat('makan'), wallet_id: W1, owner: 'bersama' });
+await api('suami', 'POST', '/api/transactions', { kind: 'keluar', amount: 99_000, date: today, category_id: cat('makan'), wallet_id: W2, owner: 'suami' });
+const bud = (await api('suami', 'GET', `/api/budgets?month=${pm}`)).data;
+check(bud.budgets.length === 1 && bud.budgets[0].amount === 2_000_000 && bud.budgets[0].spent === 400_000, 'pos menghitung terpakai sesuai pemilik');
+check(bud.income.bersama === 8_000_000, 'pemasukan untuk Belum dianggarkan');
+const next = (() => { const [y, m] = pm.split('-').map(Number); const d = new Date(Date.UTC(y, m, 1)); return d.toISOString().slice(0, 7); })();
+const cp = await api('suami', 'POST', '/api/budgets/copy', { month: next });
+check(cp.status === 200 && cp.data.copied === 1, 'salin pos ke bulan berikutnya');
+check((await api('suami', 'POST', '/api/budgets/copy', { month: next })).status === 400, 'salin ulang tidak membuat duplikat');
+check((await api('suami', 'PUT', '/api/budgets', { month: next, category_id: cat('makan'), owner: 'bersama', amount: 0 })).status === 200, 'jatah 0 = hapus pos');
+const dash2 = (await api('suami', 'GET', `/api/dashboard?month=${pm}`)).data;
+check(dash2.budgets.length === 1, 'beranda membawa data pos');
+
+// Laporan
+const rep = (await api('suami', 'GET', `/api/report?month=${pm}`)).data;
+check(rep.trend.length === 6 && rep.trend[5].month === pm && rep.trend[5].masuk === 8_000_000, 'tren 6 bulan');
+const mk = rep.categories.find((c) => c.name === 'Makan');
+check(mk && mk.total === 499_000, 'laporan per kategori');
+const repS = (await api('suami', 'GET', `/api/report?month=${pm}&owner=suami`)).data;
+check(repS.categories.find((c) => c.name === 'Makan').total === 99_000 && repS.trend[5].masuk === 0, 'laporan filter Suami');
+
+// AI tanpa server AI: gagal dengan pesan jelas dan tidak memakan kuota
+const ai = await api('suami', 'POST', '/api/ai/parse', { text: 'bakso 25rb pakai bca' });
+check(ai.status === 503 && ai.data.error, 'AI gagal ditangani dengan pesan jelas');
+const ast = (await api('suami', 'GET', '/api/ai/status')).data;
+check(ast.remaining === ast.limit, 'kegagalan AI tidak memakan kuota');
+
 check((await api('suami', 'POST', '/api/logout')).status === 200, 'keluar');
 check((await api('suami', 'GET', '/api/wallets')).status === 401, 'setelah keluar ditolak');
 

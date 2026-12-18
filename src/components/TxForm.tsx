@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { del, post, put, store } from '../api';
-import { useData } from '../data';
+import { useData, type TxPreset } from '../data';
 import { Chips, MoneyInput, Sheet, toast } from './ui';
 import { USER_LABEL, dateLabel, rupiah, type Owner } from '../../shared/logic';
 import type { Tx } from '../types';
@@ -8,17 +8,26 @@ import type { Tx } from '../types';
 type Kind = 'keluar' | 'masuk' | 'transfer';
 const OWNER_SHORT: Record<Owner, string> = { bersama: 'Bersama', suami: 'Suami', istri: 'Istri' };
 
-export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
-  const { wallets, categories, today, reload, me } = useData();
+export function TxForm({ tx, preset, onClose }: { tx?: Tx; preset?: TxPreset; onClose: () => void }) {
+  const { wallets, categories, today, reload, me, ai } = useData();
   const active = wallets.filter((w) => !w.archived || w.id === tx?.wallet_id || w.id === tx?.to_wallet_id);
   const editing = !!tx;
 
   const lastWallet = Number(store.get('last_wallet_' + me)) || 0;
-  const defWallet = active.find((w) => w.id === lastWallet && !w.archived) ?? active.find((w) => !w.archived);
+  const defWallet =
+    active.find((w) => w.id === preset?.wallet_id && !w.archived) ??
+    active.find((w) => w.id === lastWallet && !w.archived) ??
+    active.find((w) => !w.archived);
 
-  const [kind, setKind] = useState<Kind>((tx?.kind as Kind) ?? 'keluar');
+  const initKind: Kind = (tx?.kind as Kind) ?? preset?.kind ?? 'keluar';
+  const [kind, setKind] = useState<Kind>(initKind);
   const [amount, setAmount] = useState<number | null>(tx?.amount ?? null);
-  const [categoryId, setCategoryId] = useState<number | null>(tx?.category_id ?? null);
+  const [categoryId, setCategoryId] = useState<number | null>(
+    tx?.category_id ?? (initKind === 'transfer' ? categories.find((c) => c.system_key === 'pindah')?.id ?? null : null),
+  );
+  const [aiText, setAiText] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiInfo, setAiInfo] = useState('');
   const [walletId, setWalletId] = useState<number | null>(tx?.wallet_id ?? defWallet?.id ?? null);
   const [toWalletId, setToWalletId] = useState<number | null>(tx?.to_wallet_id ?? null);
   const [owner, setOwner] = useState<Owner>(tx?.owner ?? defWallet?.owner ?? 'bersama');
@@ -56,6 +65,35 @@ export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
         </a>
       </Sheet>
     );
+
+  async function fillWithAi() {
+    if (!aiText.trim()) return;
+    setErr('');
+    setAiInfo('');
+    setAiBusy(true);
+    try {
+      const { result: r, remaining } = await post('/ai/parse', { text: aiText });
+      setKind(r.kind);
+      if (r.amount) setAmount(r.amount);
+      setCategoryId(r.category_id ?? (r.kind === 'transfer' ? categories.find((c) => c.system_key === 'pindah')?.id ?? null : null));
+      if (r.wallet_id) setWalletId(r.wallet_id);
+      setToWalletId(r.to_wallet_id);
+      if (r.owner) {
+        setOwner(r.owner);
+        setOwnerTouched(true);
+      }
+      if (r.date) setDate(r.date);
+      if (r.note) setNote(r.note);
+      const missing = [!r.amount && 'nominal', !r.category_id && 'kategori', !r.wallet_id && 'dompet'].filter(Boolean);
+      setAiInfo(
+        (missing.length ? `Cek lagi: ${missing.join(', ')} belum terisi. ` : 'Terisi ✓ Cek dulu sebelum simpan. ') + `Sisa AI hari ini: ${remaining}.`,
+      );
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function save() {
     setErr('');
@@ -139,6 +177,21 @@ export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
 
   return (
     <Sheet title={editing ? 'Ubah transaksi' : 'Catat transaksi'} onClose={onClose}>
+      {ai && !editing && (
+        <div className="aibox">
+          <input
+            value={aiText}
+            maxLength={200}
+            placeholder="✨ Ketik: bakso 25rb pakai gopay istri"
+            onChange={(e) => setAiText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && fillWithAi()}
+          />
+          <button className="btn btn-sm" disabled={aiBusy || !aiText.trim()} onClick={fillWithAi}>
+            {aiBusy ? '…' : 'Isi'}
+          </button>
+          {aiInfo && <p className="hint">{aiInfo}</p>}
+        </div>
+      )}
       <Chips<Kind>
         value={kind}
         onChange={pickKind}
@@ -192,6 +245,20 @@ export function TxForm({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
             ))}
           </select>
         </label>
+        {kind === 'transfer' && (
+          <button
+            type="button"
+            className="swap"
+            aria-label="Tukar arah transfer"
+            onClick={() => {
+              const a = walletId;
+              setWalletId(toWalletId);
+              setToWalletId(a);
+            }}
+          >
+            ⇅ Tukar arah
+          </button>
+        )}
         {kind === 'transfer' && (
           <label className="field">
             <span>Ke dompet</span>

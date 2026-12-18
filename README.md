@@ -13,6 +13,10 @@ Dibangun dengan Cloudflare Workers (static assets) + D1 (gratis). Alamat: https:
   - `tests/`: uji rumus, uji API end-to-end, dan screenshot
 
 ## Status
-**Tahap 1 selesai:** PIN Suami/Istri (terkunci 5 menit setelah 5 kali salah, sesi 30 hari), dompet (tunai/bank/e-wallet, pemilik, arsip), transaksi masuk/keluar/transfer, Penyesuaian Saldo, kategori bawaan dan tambahan, beranda, riwayat perubahan, PWA.
+**Tahap 1:** PIN Suami/Istri, dompet, transaksi masuk/keluar/transfer, Penyesuaian Saldo, kategori, beranda, riwayat, PWA.
+**v2:** transfer cepat dari dompet + tukar arah, Pos Anggaran (peringatan 80%/100%, Belum dianggarkan, salin dari bulan lalu),
+Laporan (tren 6 bulan, per kategori vs bulan lalu), AI Workers AI (isi transaksi dari kalimat, ringkasan bulanan tersimpan; batas 30/hari).
 
-**Berikutnya:** tahap 2 Pos Anggaran + "Belum dianggarkan" · tahap 3 laporan & grafik · tahap 4 utang, piutang, tabungan · tahap 5 ekspor Excel + cadangan ke Google Spreadsheet.
+**Berikutnya:** utang, piutang, tabungan · ekspor Excel + cadangan ke Google Spreadsheet.
+
+Uji lokal memakai `wrangler.local.jsonc` (tanpa AI, karena AI hanya jalan di Cloudflare asli).

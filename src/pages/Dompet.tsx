@@ -99,7 +99,7 @@ export default function Dompet() {
 }
 
 function WalletForm({ wallet, onClose }: { wallet?: Wallet; onClose: () => void }) {
-  const { reload, me } = useData();
+  const { reload, me, openTx } = useData();
   const [name, setName] = useState(wallet?.name ?? '');
   const [type, setType] = useState<WalletType>(wallet?.type ?? 'tunai');
   const [owner, setOwner] = useState<Owner>(wallet?.owner ?? me);
@@ -173,12 +173,21 @@ function WalletForm({ wallet, onClose }: { wallet?: Wallet; onClose: () => void 
         <div className="wallet-sum">
           <span>Saldo sekarang</span>
           <strong className={wallet.balance < 0 ? 'neg' : ''}>{rupiah(wallet.balance)}</strong>
-          <div className="row-2">
+          <div className="row-3">
+            <button
+              className="btn btn-sm"
+              onClick={() => {
+                onClose();
+                openTx(undefined, { kind: 'transfer', wallet_id: wallet.id });
+              }}
+            >
+              ⇄ Transfer
+            </button>
             <button className="btn btn-sm" onClick={() => setMode('adjust')}>
-              ⚖️ Sesuaikan saldo
+              ⚖️ Sesuaikan
             </button>
             <a className="btn btn-sm" href={`#/transaksi?wallet=${wallet.id}`} onClick={onClose}>
-              Lihat transaksi
+              🧾 Riwayat
             </a>
           </div>
         </div>

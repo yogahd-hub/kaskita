@@ -16,7 +16,11 @@ export default function Lainnya({ sub, onLogout }: { sub: string; onLogout: () =
   return (
     <div className="page">
       <header className="page-head">
+        <a href="#/beranda" className="link">
+          ‹ Beranda
+        </a>
         <h1>Lainnya</h1>
+        <span />
       </header>
       <section className="card">
         <p className="muted">Masuk sebagai</p>
@@ -52,7 +56,7 @@ export default function Lainnya({ sub, onLogout }: { sub: string; onLogout: () =
           Keluar
         </button>
       </section>
-      <p className="muted center small">Kas Kita · tahap 1</p>
+      <p className="muted center small">Kas Kita · v2</p>
       {sheet === 'pin' && <GantiPin onClose={() => setSheet(null)} />}
       {sheet === 'reset' && <ResetPin partner={partner} onClose={() => setSheet(null)} />}
     </div>

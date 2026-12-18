@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "dev:api": "wrangler dev --port 8788",
+    "dev:api": "wrangler dev -c wrangler.local.jsonc --port 8788",
     "test": "node tests/unit.mjs && node tests/acceptance.mjs"
   },
   "dependencies": {

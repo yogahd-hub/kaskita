@@ -5,6 +5,7 @@ import { Chips, ErrorBox, Loading, MonthPicker } from '../components/ui';
 import { TxRow } from '../components/TxRow';
 import { OWNER_LABEL, USER_LABEL, WALLET_TYPE_LABEL, rupiah, type Owner } from '../../shared/logic';
 import type { Tx, Wallet } from '../types';
+import { BudgetRow, budgetState, type Budget } from './Anggaran';
 
 type Filter = 'semua' | Owner;
 
@@ -39,6 +40,9 @@ export default function Beranda() {
     c.total += r.total;
     catMap.set(r.id, c);
   }
+  const budgets: Budget[] = (data.budgets as Budget[]).filter((b) => owners.includes(b.owner));
+  const unallocated = masuk - budgets.reduce((s2, b) => s2 + b.amount, 0);
+  const alerts = budgets.filter((b) => budgetState(b).pct >= 80).sort((a, b) => budgetState(b).pct - budgetState(a).pct);
   const cats = [...catMap.values()].sort((a, b) => b.total - a.total).slice(0, 5);
   const maxCat = cats[0]?.total || 1;
 
@@ -49,7 +53,12 @@ export default function Beranda() {
           <p className="muted">Halo,</p>
           <h1>{USER_LABEL[me]}</h1>
         </div>
-        <MonthPicker month={month} onChange={setMonth} />
+        <div className="head-actions">
+          <MonthPicker month={month} onChange={setMonth} />
+          <a href="#/lainnya" className="icon-btn gear" aria-label="Lainnya: kategori, PIN, riwayat, keluar">
+            ⚙️
+          </a>
+        </div>
       </header>
 
       <Chips<Filter>
@@ -121,6 +130,30 @@ export default function Beranda() {
           </ul>
         )}
       </section>
+
+      {budgets.length > 0 && (
+        <section className="card">
+          <div className="card-head">
+            <h2>Pos Anggaran</h2>
+            <a href="#/anggaran" className="link">
+              Semua pos
+            </a>
+          </div>
+          <p className={'unalloc' + (unallocated < 0 ? ' neg' : '')}>
+            Belum dianggarkan: <b>{rupiah(unallocated)}</b>
+            {unallocated < 0 && ' (pos melebihi pemasukan)'}
+          </p>
+          {alerts.length === 0 ? (
+            <p className="muted small">✓ Semua pos masih aman.</p>
+          ) : (
+            <div className="budgets">
+              {alerts.map((b) => (
+                <BudgetRow key={b.id} b={b} onClick={() => (location.hash = '#/anggaran')} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {cats.length > 0 && (
         <section className="card">

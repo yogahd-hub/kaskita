@@ -3,6 +3,11 @@ import { get } from './api';
 import type { Category, Wallet } from './types';
 import type { UserId } from '../shared/logic';
 
+export interface TxPreset {
+  kind?: 'keluar' | 'masuk' | 'transfer';
+  wallet_id?: number;
+}
+
 interface DataCtx {
   me: UserId;
   today: string;
@@ -13,7 +18,8 @@ interface DataCtx {
   /** Angka yang naik setiap kali ada perubahan data, dipakai halaman untuk memuat ulang. */
   version: number;
   reload: () => Promise<void>;
-  openTx: (tx?: any) => void;
+  openTx: (tx?: any, preset?: TxPreset) => void;
+  ai: boolean;
 }
 
 const Ctx = createContext<DataCtx>(null as any);
@@ -23,11 +29,13 @@ export function DataProvider({
   me,
   today,
   openTx,
+  ai,
   children,
 }: {
   me: UserId;
   today: string;
-  openTx: (tx?: any) => void;
+  ai: boolean;
+  openTx: (tx?: any, preset?: TxPreset) => void;
   children: ReactNode;
 }) {
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -55,6 +63,6 @@ export function DataProvider({
   }, [reload]);
 
   return (
-    <Ctx.Provider value={{ me, today, wallets, categories, loading, error, version, reload, openTx }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ me, today, wallets, categories, loading, error, version, reload, openTx, ai }}>{children}</Ctx.Provider>
   );
 }

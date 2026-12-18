@@ -119,3 +119,28 @@ export function walletEffect(
       return (tx.wallet_id === walletId ? -tx.amount : 0) + (tx.to_wallet_id === walletId ? tx.amount : 0);
   }
 }
+
+export const AI_DAILY_LIMIT = 30;
+
+/**
+ * Baca nominal dari teks bebas: "25rb", "25 ribu", "25k", "1,5jt", "1.5 juta", "25.000", "Rp 25.000".
+ * Mengembalikan angka pertama yang ditemukan, atau null.
+ */
+export function amountFromText(text: string): number | null {
+  const re = /(?:rp\.?\s*)?(\d+(?:[.,]\d+)*)\s*(rb|ribu|k|jt|juta|m)?\b/i;
+  const m = String(text).toLowerCase().match(re);
+  if (!m) return null;
+  let num = m[1];
+  const unit = m[2];
+  let value: number;
+  if (unit) {
+    // Dengan satuan, koma/titik tunggal dianggap desimal (1,5jt = 1.500.000).
+    const parts = num.split(/[.,]/);
+    value = parts.length === 2 && parts[1].length !== 3 ? Number(parts[0] + '.' + parts[1]) : Number(num.replace(/[.,]/g, ''));
+    value *= unit === 'jt' || unit === 'juta' ? 1_000_000 : unit === 'm' ? 1_000_000 : 1_000;
+  } else {
+    value = Number(num.replace(/[.,]/g, ''));
+  }
+  value = Math.round(value);
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_AMOUNT ? value : null;
+}

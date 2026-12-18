@@ -1,8 +1,12 @@
 import { SCHEMA, SCHEMA_VERSION } from './schema';
 import { hashPin, randomHex, safeEqual, sha256Hex } from './crypto';
+import { AI_MODEL, aiText, parsePrompt, sanitizeParse, summaryPrompt } from './ai';
 import {
+  AI_DAILY_LIMIT,
   MAX_AMOUNT,
   OWNERS,
+  OWNER_LABEL,
+  shiftMonth,
   USERS,
   USER_LABEL,
   WALLET_TYPES,
@@ -18,6 +22,7 @@ import {
 
 export interface Env {
   DB: D1Database;
+  AI?: Ai;
 }
 
 const COOKIE = 'kk_session';
@@ -64,6 +69,7 @@ async function ensureSchema(db: D1Database) {
 interface Ctx {
   req: Request;
   db: D1Database;
+  env: Env;
   url: URL;
   params: string[];
   user: UserId | null;
@@ -183,7 +189,7 @@ on('GET', '/api/status', async (ctx) => {
   const { results } = await ctx.db.prepare(`SELECT id, failed, locked_until FROM users`).all<any>();
   const locks: Record<string, number> = {};
   for (const r of results) if (r.locked_until > now()) locks[r.id] = Math.ceil((r.locked_until - now()) / 1000);
-  return { setup_needed: results.length < 2, me: ctx.user, locks, today: todayWIB() };
+  return { setup_needed: results.length < 2, me: ctx.user, locks, today: todayWIB(), ai: !!ctx.env.AI };
 });
 
 on('POST', '/api/setup', async (ctx) => {
@@ -537,7 +543,228 @@ on('GET', '/api/dashboard', async (ctx) => {
   const { results: recent } = await ctx.db
     .prepare(`${TX_SELECT} WHERE t.deleted=0 ORDER BY t.date DESC, t.id DESC LIMIT 5`)
     .all();
-  return { month, wallets, summary, by_category: byCategory, recent };
+  const budgets = await budgetsFor(ctx.db, month);
+  return { month, wallets, summary, by_category: byCategory, recent, budgets };
+});
+
+
+// ---------- Pos Anggaran ----------
+async function budgetsFor(db: D1Database, month: string) {
+  const { start, end } = monthRange(month);
+  const { results } = await db
+    .prepare(
+      `SELECT b.id, b.category_id, b.owner, b.amount, c.name, c.icon,
+         COALESCE((SELECT SUM(t.amount) FROM transactions t WHERE t.deleted=0 AND t.kind='keluar'
+           AND t.category_id=b.category_id AND t.owner=b.owner AND t.date BETWEEN ? AND ?), 0) AS spent
+       FROM budgets b JOIN categories c ON c.id=b.category_id
+       WHERE b.month=? ORDER BY c.sort, c.name`,
+    )
+    .bind(start, end, month)
+    .all<any>();
+  return results;
+}
+
+on('GET', '/api/budgets', async (ctx) => {
+  need(ctx);
+  const month = ctx.url.searchParams.get('month') || todayWIB().slice(0, 7);
+  if (!isValidMonth(month)) fail('Bulan tidak valid.');
+  const { start, end } = monthRange(month);
+  const { results: inc } = await ctx.db
+    .prepare(`SELECT owner, SUM(amount) AS total FROM transactions WHERE deleted=0 AND kind='masuk' AND date BETWEEN ? AND ? GROUP BY owner`)
+    .bind(start, end)
+    .all<any>();
+  const income: Record<string, number> = { bersama: 0, suami: 0, istri: 0 };
+  for (const r of inc) income[r.owner] = r.total;
+  const prev = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM budgets WHERE month=?`).bind(shiftMonth(month, -1)).first<{ n: number }>();
+  return { month, income, budgets: await budgetsFor(ctx.db, month), prev_count: prev?.n ?? 0 };
+});
+
+on('PUT', '/api/budgets', async (ctx) => {
+  need(ctx);
+  const month = ctx.body.month;
+  if (!isValidMonth(month)) fail('Bulan tidak valid.');
+  const owner = oneOf(ctx.body.owner, OWNERS, 'Pemilik');
+  const categoryId = idOf(ctx.body.category_id, 'Kategori');
+  const cat = await ctx.db.prepare(`SELECT * FROM categories WHERE id=?`).bind(categoryId).first<any>();
+  if (!cat || cat.kind !== 'keluar') fail('Pos anggaran hanya untuk kategori pengeluaran.');
+  const amount = amountOf(ctx.body.amount, 'Jatah', true);
+  if (amount === 0) {
+    await ctx.db.prepare(`DELETE FROM budgets WHERE month=? AND category_id=? AND owner=?`).bind(month, categoryId, owner).run();
+    await audit(ctx, 'hapus', 'pos', categoryId, { month, name: cat.name, owner });
+    return { ok: true };
+  }
+  await ctx.db
+    .prepare(
+      `INSERT INTO budgets (month, category_id, owner, amount, updated_at, updated_by) VALUES (?,?,?,?,?,?)
+       ON CONFLICT(month, category_id, owner) DO UPDATE SET amount=excluded.amount, updated_at=excluded.updated_at, updated_by=excluded.updated_by`,
+    )
+    .bind(month, categoryId, owner, amount, now(), ctx.user)
+    .run();
+  await audit(ctx, 'atur', 'pos', categoryId, { month, name: cat.name, owner, amount });
+  return { ok: true };
+});
+
+on('POST', '/api/budgets/copy', async (ctx) => {
+  need(ctx);
+  const to = ctx.body.month;
+  if (!isValidMonth(to)) fail('Bulan tidak valid.');
+  const from = shiftMonth(to, -1);
+  const r = await ctx.db
+    .prepare(
+      `INSERT OR IGNORE INTO budgets (month, category_id, owner, amount, updated_at, updated_by)
+       SELECT ?, b.category_id, b.owner, b.amount, ?, ? FROM budgets b JOIN categories c ON c.id=b.category_id
+       WHERE b.month=? AND c.archived=0`,
+    )
+    .bind(to, now(), ctx.user, from)
+    .run();
+  const n = r.meta.changes ?? 0;
+  if (!n) fail('Tidak ada pos di bulan lalu untuk disalin.');
+  await audit(ctx, 'salin', 'pos', null, { dari: from, ke: to, jumlah: n });
+  return { ok: true, copied: n };
+});
+
+// ---------- Laporan ----------
+async function reportData(db: D1Database, month: string, owner: string | null) {
+  const start6 = monthRange(shiftMonth(month, -5)).start;
+  const prevStart = monthRange(shiftMonth(month, -1)).start;
+  const { end } = monthRange(month);
+  const ow = owner ? ' AND owner=?' : '';
+  const ob = owner ? [owner] : [];
+  const { results: trendRows } = await db
+    .prepare(
+      `SELECT substr(date,1,7) AS m, kind, SUM(amount) AS total FROM transactions
+       WHERE deleted=0 AND kind IN ('masuk','keluar') AND date BETWEEN ? AND ?${ow} GROUP BY m, kind`,
+    )
+    .bind(start6, end, ...ob)
+    .all<any>();
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
+  const trend = months.map((m) => ({
+    month: m,
+    masuk: trendRows.find((r) => r.m === m && r.kind === 'masuk')?.total ?? 0,
+    keluar: trendRows.find((r) => r.m === m && r.kind === 'keluar')?.total ?? 0,
+  }));
+  const { results: catRows } = await db
+    .prepare(
+      `SELECT t.category_id AS id, c.name, c.icon, substr(t.date,1,7) AS m, SUM(t.amount) AS total
+       FROM transactions t JOIN categories c ON c.id=t.category_id
+       WHERE t.deleted=0 AND t.kind='keluar' AND t.date BETWEEN ? AND ?${ow.replace('owner', 't.owner')} GROUP BY t.category_id, m`,
+    )
+    .bind(prevStart, end, ...ob)
+    .all<any>();
+  const prevMonth = shiftMonth(month, -1);
+  const map = new Map<number, { id: number; name: string; icon: string; total: number; prev: number }>();
+  for (const r of catRows) {
+    const c = map.get(r.id) ?? { id: r.id, name: r.name, icon: r.icon, total: 0, prev: 0 };
+    if (r.m === month) c.total = r.total;
+    else if (r.m === prevMonth) c.prev = r.total;
+    map.set(r.id, c);
+  }
+  const categories = [...map.values()].sort((a, b) => b.total - a.total || b.prev - a.prev);
+  return { month, trend, categories };
+}
+
+on('GET', '/api/report', async (ctx) => {
+  need(ctx);
+  const month = ctx.url.searchParams.get('month') || todayWIB().slice(0, 7);
+  if (!isValidMonth(month)) fail('Bulan tidak valid.');
+  const owner = ctx.url.searchParams.get('owner');
+  if (owner) oneOf(owner, OWNERS, 'Pemilik');
+  const data = await reportData(ctx.db, month, owner);
+  const cached = await ctx.db.prepare(`SELECT text, created_at, created_by FROM ai_cache WHERE key=?`).bind(`summary:${month}:${owner || 'semua'}`).first();
+  return { ...data, ai_summary: cached ?? null };
+});
+
+// ---------- AI (hemat: hanya saat tombol ditekan, ada batas harian) ----------
+async function useAiQuota(ctx: Ctx): Promise<number> {
+  if (!ctx.env.AI) fail('Fitur AI belum aktif di server.', 503);
+  const day = todayWIB();
+  const row = await ctx.db
+    .prepare(
+      `INSERT INTO ai_usage (day, count) VALUES (?, 1)
+       ON CONFLICT(day) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count`,
+    )
+    .bind(day, AI_DAILY_LIMIT)
+    .first<{ count: number }>();
+  if (!row) fail(`Batas AI hari ini (${AI_DAILY_LIMIT} kali) sudah habis. Coba lagi besok.`, 429);
+  return AI_DAILY_LIMIT - row!.count;
+}
+
+async function runAi(ctx: Ctx, messages: any[], maxTokens: number): Promise<string> {
+  try {
+    const res = await ctx.env.AI!.run(AI_MODEL as any, { messages, max_tokens: maxTokens, temperature: 0.2 } as any);
+    return aiText(res);
+  } catch (e) {
+    console.error('AI', e);
+    // Gagal = tidak dihitung sebagai pemakaian.
+    await ctx.db.prepare(`UPDATE ai_usage SET count = MAX(count - 1, 0) WHERE day=?`).bind(todayWIB()).run();
+    fail('AI sedang tidak bisa dipakai (kuota harian Cloudflare mungkin habis). Coba lagi nanti.', 503);
+    return '';
+  }
+}
+
+on('GET', '/api/ai/status', async (ctx) => {
+  need(ctx);
+  const row = await ctx.db.prepare(`SELECT count FROM ai_usage WHERE day=?`).bind(todayWIB()).first<{ count: number }>();
+  return { enabled: !!ctx.env.AI, limit: AI_DAILY_LIMIT, remaining: AI_DAILY_LIMIT - (row?.count ?? 0) };
+});
+
+on('POST', '/api/ai/parse', async (ctx) => {
+  const me = need(ctx);
+  const text = str(ctx.body.text, 'Kalimat', 200);
+  const { results: cats } = await ctx.db.prepare(`SELECT id, name, kind FROM categories WHERE archived=0`).all<any>();
+  const { results: wallets } = await ctx.db.prepare(`SELECT id, name, owner FROM wallets WHERE archived=0`).all<any>();
+  if (!wallets.length) fail('Tambahkan dompet dulu.');
+  const remaining = await useAiQuota(ctx);
+  const today = todayWIB();
+  const raw = await runAi(ctx, parsePrompt(text, cats, wallets, today, me), 160);
+  return { result: sanitizeParse(raw, text, cats, wallets, today), remaining };
+});
+
+on('POST', '/api/ai/summary', async (ctx) => {
+  need(ctx);
+  const month = ctx.body.month;
+  if (!isValidMonth(month)) fail('Bulan tidak valid.');
+  const owner: Owner | null = ctx.body.owner ? oneOf(ctx.body.owner, OWNERS, 'Pemilik') : null;
+  const data = await reportData(ctx.db, month, owner);
+  const cur = data.trend[5];
+  const prev = data.trend[4];
+  if (!cur.masuk && !cur.keluar) fail('Belum ada transaksi di bulan ini untuk diringkas.');
+  const budgets = (await budgetsFor(ctx.db, month)).filter((b: any) => !owner || b.owner === owner);
+  const { start, end } = monthRange(month);
+  const { results: top } = await ctx.db
+    .prepare(
+      `SELECT c.name, t.note, t.amount, t.date FROM transactions t JOIN categories c ON c.id=t.category_id
+       WHERE t.deleted=0 AND t.kind='keluar' AND t.date BETWEEN ? AND ?${owner ? ' AND t.owner=?' : ''} ORDER BY t.amount DESC LIMIT 3`,
+    )
+    .bind(start, end, ...(owner ? [owner] : []))
+    .all<any>();
+  const remaining = await useAiQuota(ctx);
+  const text = (
+    await runAi(
+      ctx,
+      summaryPrompt({
+        month,
+        owner: owner ? OWNER_LABEL[owner] : 'semua (bersama + suami + istri)',
+        masuk: cur.masuk,
+        keluar: cur.keluar,
+        prev_masuk: prev.masuk,
+        prev_keluar: prev.keluar,
+        categories: data.categories.slice(0, 8).map((c) => {
+          const bs = budgets.filter((b: any) => b.category_id === c.id);
+          return { name: c.name, total: c.total, prev: c.prev, budget: bs.length ? bs.reduce((s: number, b: any) => s + b.amount, 0) : null };
+        }),
+        top,
+      }),
+      380,
+    )
+  ).trim();
+  if (!text) fail('AI tidak memberi jawaban. Coba lagi.', 503);
+  const key = `summary:${month}:${owner || 'semua'}`;
+  await ctx.db
+    .prepare(`INSERT OR REPLACE INTO ai_cache (key, text, created_at, created_by) VALUES (?,?,?,?)`)
+    .bind(key, text, now(), ctx.user)
+    .run();
+  return { text, created_at: now(), created_by: ctx.user, remaining };
 });
 
 // Riwayat
@@ -560,7 +787,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     await ensureSchema(env.DB);
     const route = routes.find((r) => r.method === req.method && r.re.test(url.pathname));
     if (!route) fail('Alamat API tidak ditemukan.', 404);
-    const ctx: Ctx = { req, db: env.DB, url, params: url.pathname.match(route!.re)!.slice(1), user: null, body: {} };
+    const ctx: Ctx = { req, db: env.DB, env, url, params: url.pathname.match(route!.re)!.slice(1), user: null, body: {} };
     if (req.method === 'POST' || req.method === 'PUT') {
       try {
         const text = await req.text();

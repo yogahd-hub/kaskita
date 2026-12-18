@@ -2,7 +2,7 @@
 // Aturan: JANGAN pakai ALTER TABLE. Perubahan skema berikutnya dibuat dengan tabel baru
 // atau UPDATE yang aman diulang, lalu naikkan SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -78,6 +78,20 @@ export const SCHEMA: string[] = [
     detail TEXT NOT NULL DEFAULT '{}'
   )`,
   `CREATE INDEX IF NOT EXISTS idx_audit_at ON audit(at)`,
+
+  // v2: Pos Anggaran, cache AI, pemakaian AI harian
+  `CREATE TABLE IF NOT EXISTS budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    month TEXT NOT NULL,
+    category_id INTEGER NOT NULL,
+    owner TEXT NOT NULL CHECK (owner IN ('suami','istri','bersama')),
+    amount INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT NOT NULL,
+    UNIQUE (month, category_id, owner)
+  )`,
+  `CREATE TABLE IF NOT EXISTS ai_cache (key TEXT PRIMARY KEY, text TEXT NOT NULL, created_at INTEGER NOT NULL, created_by TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ai_usage (day TEXT PRIMARY KEY, count INTEGER NOT NULL)`,
 
   // Kategori bawaan. system_key mencegah duplikat saat statement diulang.
   ...(

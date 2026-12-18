@@ -8,6 +8,9 @@ import Beranda from './pages/Beranda';
 import Transaksi from './pages/Transaksi';
 import Dompet from './pages/Dompet';
 import Lainnya from './pages/Lainnya';
+import Anggaran from './pages/Anggaran';
+import Laporan from './pages/Laporan';
+import type { TxPreset } from './data';
 import type { UserId } from '../shared/logic';
 import type { Tx } from './types';
 
@@ -16,6 +19,7 @@ interface Status {
   me: UserId | null;
   locks: Record<string, number>;
   today: string;
+  ai: boolean;
 }
 
 function useHash() {
@@ -34,14 +38,16 @@ function useHash() {
 const TABS = [
   { id: 'beranda', label: 'Beranda', icon: '🏠' },
   { id: 'transaksi', label: 'Transaksi', icon: '🧾' },
+  { id: 'anggaran', label: 'Anggaran', icon: '🎯' },
+  { id: 'laporan', label: 'Laporan', icon: '📊' },
   { id: 'dompet', label: 'Dompet', icon: '👛' },
-  { id: 'lainnya', label: 'Lainnya', icon: '☰' },
 ];
+const PAGES = [...TABS.map((t) => t.id), 'lainnya'];
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [err, setErr] = useState('');
-  const [txSheet, setTxSheet] = useState<{ tx?: Tx } | null>(null);
+  const [txSheet, setTxSheet] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null);
   const hash = useHash();
 
   const loadStatus = useCallback(() => {
@@ -53,7 +59,7 @@ export default function App() {
   useEffect(loadStatus, [loadStatus]);
   useEffect(() => setUnauthorizedHandler(() => setStatus((s) => (s ? { ...s, me: null } : s))), []);
 
-  const openTx = useCallback((tx?: Tx) => setTxSheet({ tx }), []);
+  const openTx = useCallback((tx?: Tx, preset?: TxPreset) => setTxSheet({ tx, preset }), []);
 
   if (err)
     return (
@@ -68,14 +74,16 @@ export default function App() {
   const [path, qs] = hash.slice(2).split('?');
   const [tab, sub = ''] = path.split('/');
   const query = new URLSearchParams(qs || '');
-  const current = TABS.some((t) => t.id === tab) ? tab : 'beranda';
+  const current = PAGES.includes(tab) ? tab : 'beranda';
 
   return (
-    <DataProvider key={status.me} me={status.me} today={status.today} openTx={openTx}>
+    <DataProvider key={status.me} me={status.me} today={status.today} ai={status.ai} openTx={openTx}>
       <main className="app">
         <ErrorBoundary key={hash}>
           {current === 'beranda' && <Beranda />}
           {current === 'transaksi' && <Transaksi query={query} />}
+          {current === 'anggaran' && <Anggaran />}
+          {current === 'laporan' && <Laporan />}
           {current === 'dompet' && <Dompet />}
           {current === 'lainnya' && <Lainnya sub={sub} onLogout={() => setStatus({ ...status, me: null })} />}
         </ErrorBoundary>
@@ -91,7 +99,7 @@ export default function App() {
           </a>
         ))}
       </nav>
-      {txSheet && <TxForm tx={txSheet.tx} onClose={() => setTxSheet(null)} />}
+      {txSheet && <TxForm tx={txSheet.tx} preset={txSheet.preset} onClose={() => setTxSheet(null)} />}
       <Toaster />
     </DataProvider>
   );
