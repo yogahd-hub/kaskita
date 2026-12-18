@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState } from 'react';
+import { get, setUnauthorizedHandler } from './api';
+import { DataProvider } from './data';
+import { ErrorBoundary, ErrorBox, Loading, Toaster } from './components/ui';
+import { TxForm } from './components/TxForm';
+import { Login, Setup } from './pages/Auth';
+import Beranda from './pages/Beranda';
+import Transaksi from './pages/Transaksi';
+import Dompet from './pages/Dompet';
+import Lainnya from './pages/Lainnya';
+import type { UserId } from '../shared/logic';
+import type { Tx } from './types';
+
+interface Status {
+  setup_needed: boolean;
+  me: UserId | null;
+  locks: Record<string, number>;
+  today: string;
+}
+
+function useHash() {
+  const [hash, setHash] = useState(location.hash || '#/beranda');
+  useEffect(() => {
+    const f = () => {
+      setHash(location.hash || '#/beranda');
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  }, []);
+  return hash;
+}
+
+const TABS = [
+  { id: 'beranda', label: 'Beranda', icon: '🏠' },
+  { id: 'transaksi', label: 'Transaksi', icon: '🧾' },
+  { id: 'dompet', label: 'Dompet', icon: '👛' },
+  { id: 'lainnya', label: 'Lainnya', icon: '☰' },
+];
+
+export default function App() {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [err, setErr] = useState('');
+  const [txSheet, setTxSheet] = useState<{ tx?: Tx } | null>(null);
+  const hash = useHash();
+
+  const loadStatus = useCallback(() => {
+    setErr('');
+    get<Status>('/status')
+      .then(setStatus)
+      .catch((e) => setErr(e.message));
+  }, []);
+  useEffect(loadStatus, [loadStatus]);
+  useEffect(() => setUnauthorizedHandler(() => setStatus((s) => (s ? { ...s, me: null } : s))), []);
+
+  const openTx = useCallback((tx?: Tx) => setTxSheet({ tx }), []);
+
+  if (err)
+    return (
+      <div className="auth">
+        <ErrorBox error={err} onRetry={loadStatus} />
+      </div>
+    );
+  if (!status) return <Loading />;
+  if (status.setup_needed) return <Setup onDone={loadStatus} />;
+  if (!status.me) return <Login locks={status.locks} onLogin={(me) => setStatus({ ...status, me })} />;
+
+  const [path, qs] = hash.slice(2).split('?');
+  const [tab, sub = ''] = path.split('/');
+  const query = new URLSearchParams(qs || '');
+  const current = TABS.some((t) => t.id === tab) ? tab : 'beranda';
+
+  return (
+    <DataProvider key={status.me} me={status.me} today={status.today} openTx={openTx}>
+      <main className="app">
+        <ErrorBoundary key={hash}>
+          {current === 'beranda' && <Beranda />}
+          {current === 'transaksi' && <Transaksi query={query} />}
+          {current === 'dompet' && <Dompet />}
+          {current === 'lainnya' && <Lainnya sub={sub} onLogout={() => setStatus({ ...status, me: null })} />}
+        </ErrorBoundary>
+      </main>
+      <button className="fab" onClick={() => openTx()} aria-label="Catat transaksi">
+        +
+      </button>
+      <nav className="tabbar">
+        {TABS.map((t) => (
+          <a key={t.id} href={'#/' + t.id} className={current === t.id ? 'on' : ''}>
+            <span aria-hidden>{t.icon}</span>
+            {t.label}
+          </a>
+        ))}
+      </nav>
+      {txSheet && <TxForm tx={txSheet.tx} onClose={() => setTxSheet(null)} />}
+      <Toaster />
+    </DataProvider>
+  );
+}
