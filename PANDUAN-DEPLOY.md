@@ -1,38 +1,31 @@
 # Panduan Deploy Kas Kita
 
-Alamat tujuan: **https://kaskita.pages.dev**
+Alamat: **https://kaskita.yogahade1.workers.dev**
 Akun Cloudflare: **yogahade1** · Repo: **yogahd-hub/kaskita** (private) · Biaya: **Rp0**
 
-Deploy hanya perlu diatur sekali. Setelah itu, setiap perubahan yang di-push ke GitHub akan tampil otomatis dalam ±2 menit.
+Aplikasi berjalan sebagai **Cloudflare Worker** (tampilan + API dalam satu Worker) dengan database **D1 `kaskita-db`**.
+Database tersambung lewat `wrangler.jsonc` (binding `DB`), jadi tidak perlu diatur di dashboard.
+Setiap push ke `main` otomatis dibangun dan tayang dalam ±2 menit.
 
-## 1. Buat database
-1. Masuk ke https://dash.cloudflare.com dengan akun **yogahade1**.
-2. Buka menu kiri **Storage & Databases → D1 SQL Database → Create**.
-3. Isi nama: `kaskita-db`, lalu klik **Create**.
+## 1. Database (sudah dibuat)
+D1 `kaskita-db`, ID `20757572-0748-469e-90c3-7902174d5df1`. Tabel dibuat otomatis saat aplikasi pertama kali dibuka.
 
-## 2. Buat project Pages dari GitHub
-1. Buka menu **Workers & Pages → Create**.
-2. Pilih tab **Pages**. Kalau yang muncul halaman Workers, klik tulisan *"Looking to deploy Pages? Get started"*.
-3. Klik **Connect to Git** (Import an existing Git repository) dan pilih akun GitHub **yogahd-hub**.
-   - Kalau repo `kaskita` belum muncul, klik *Configure GitHub App* lalu beri izin untuk repo `kaskita`.
-4. Pilih repo **kaskita**, lalu klik **Begin setup**.
-5. Isi pengaturannya:
-   - Project name: `kaskita` (nama ini akan menjadi alamat `kaskita.pages.dev`)
-   - Production branch: `main`
-   - Framework preset: `None`
+## 2. Project Worker dari GitHub
+1. **Workers & Pages → Create application → Import a repository**, lalu pilih **yogahd-hub/kaskita**.
+2. Isi pengaturannya:
+   - Project name: `kaskita` (harus sama dengan `name` di `wrangler.jsonc`)
    - Build command: `npm run build`
-   - Build output directory: `dist`
-6. Klik **Save and Deploy** dan tunggu sampai selesai.
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: **kosongkan**
+3. Klik **Deploy**.
 
-> Kalau alamat yang muncul berbeda, misalnya `kaskita-abc.pages.dev`, artinya nama `kaskita` sudah dipakai orang lain. Aplikasinya tetap bisa dipakai di alamat itu.
-
-## 3. Sambungkan database
-1. Buka project **kaskita → Settings → Bindings → Add → D1 database**.
-2. Variable name: `DB` (huruf besar semua). Database: `kaskita-db`. Klik **Save**.
-3. Buka tab **Deployments**, klik titik tiga pada deploy teratas, lalu pilih **Retry deployment**. Binding database baru aktif setelah deploy ulang ini.
+## 3. Kalau build gagal
+- *"root directory not found"*: kosongkan Root directory (**Settings → Build**).
+- *"Missing entry-point"*: pastikan file `wrangler.jsonc` ada di repo dan Root directory kosong.
+- Lainnya: buka **Deployments → View build → Copy build log**, lalu kirim lognya ke Claude.
 
 ## 4. Atur PIN (segera setelah deploy)
-1. Buka https://kaskita.pages.dev di HP.
+1. Buka https://kaskita.yogahade1.workers.dev di HP.
 2. Buat PIN Suami (2 kali), lalu PIN Istri (2 kali).
 3. Lakukan langkah ini **segera**. Selama PIN belum diatur, siapa pun yang tahu alamatnya bisa mengatur PIN lebih dulu.
 
@@ -43,7 +36,7 @@ Deploy hanya perlu diatur sekali. Setelah itu, setiap perubahan yang di-push ke 
 ## Masalah umum
 | Gejala | Penyebab & solusi |
 |---|---|
-| "Database belum tersambung…" | Binding `DB` belum ada, atau deploy belum diulang. Ulangi langkah 3. |
+| "Database belum tersambung…" | Cek `database_id` di `wrangler.jsonc` sama dengan ID `kaskita-db`. |
 | Perubahan belum tampil | Tunggu ±2 menit, lalu muat ulang (Ctrl+F5 di laptop; di HP tutup lalu buka lagi). |
 | Lupa PIN | Pasangan masuk, lalu buka **Lainnya → Atur ulang PIN**. |
 | Terkunci setelah 5 kali salah PIN | Tunggu 5 menit, atau minta pasangan mengatur ulang PIN. |
@@ -54,6 +47,6 @@ Deploy hanya perlu diatur sekali. Setelah itu, setiap perubahan yang di-push ke 
 ```
 npm install
 npm run build
-npm run dev:api        # server lokal + database lokal di http://127.0.0.1:8788
+npm run dev:api        # Worker lokal + database lokal di http://127.0.0.1:8788
 npm test               # uji rumus + uji API (server lokal harus jalan, database kosong)
 ```

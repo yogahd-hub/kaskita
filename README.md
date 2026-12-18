@@ -1,11 +1,12 @@
 # Kas Kita
 
 Catatan keuangan Suami & Istri: dompet, pemasukan, pengeluaran, transfer (termasuk nafkah dan tabungan), dan penyesuaian saldo.
-Dibangun dengan Cloudflare Pages + Pages Functions + D1 (gratis).
+Dibangun dengan Cloudflare Workers (static assets) + D1 (gratis). Alamat: https://kaskita.yogahade1.workers.dev
 
 - Cara deploy: [PANDUAN-DEPLOY.md](PANDUAN-DEPLOY.md)
 - Struktur:
-  - `functions/api/[[path]].ts`: pintu masuk API
+  - `server/worker.ts` + `wrangler.jsonc`: pintu masuk Worker (yang dipakai)
+  - `functions/api/[[path]].ts`: pintu masuk cadangan bila suatu saat pindah ke Pages
   - `server/`: router, skema database (idempoten, tanpa ALTER TABLE), hash PIN
   - `shared/logic.ts`: rumus bersama (rupiah, tanggal WIB, periode bulan)
   - `src/`: tampilan React (HP dulu)
