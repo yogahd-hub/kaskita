@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { del, post, put, store } from '../api';
 import { useData, type TxPreset } from '../data';
 import { Chips, MoneyInput, Sheet, toast } from './ui';
-import { USER_LABEL, dateLabel, rupiah, type Owner } from '../../shared/logic';
+import { USER_LABEL, dateLabel, type Owner } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { Tx } from '../types';
 
 type Kind = 'keluar' | 'masuk' | 'transfer';

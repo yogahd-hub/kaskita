@@ -1,4 +1,5 @@
-import { OWNER_LABEL, rupiah } from '../../shared/logic';
+import { OWNER_LABEL } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { Tx } from '../types';
 
 export function TxRow({ tx, onClick, walletFocus }: { tx: Tx; onClick: () => void; walletFocus?: number }) {

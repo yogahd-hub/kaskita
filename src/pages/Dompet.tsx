@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { post, put } from '../api';
 import { useData } from '../data';
-import { Chips, ErrorBox, Loading, MoneyInput, Sheet, toast } from '../components/ui';
-import { OWNER_LABEL, WALLET_TYPE_LABEL, rupiah, type Owner, type WalletType } from '../../shared/logic';
+import { Chips, ErrorBox, EyeToggle, Loading, MoneyInput, Sheet, toast } from '../components/ui';
+import { OWNER_LABEL, WALLET_TYPE_LABEL, type Owner, type WalletType } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { Wallet } from '../types';
 
 const ICON: Record<WalletType, string> = { tunai: '💵', bank: '🏦', ewallet: '📱' };
@@ -23,9 +24,12 @@ export default function Dompet() {
     <div className="page">
       <header className="page-head">
         <h1>Dompet</h1>
-        <button className="btn btn-primary btn-sm" onClick={() => setEdit('new')}>
-          + Dompet
-        </button>
+        <div className="head-actions">
+          <EyeToggle />
+          <button className="btn btn-primary btn-sm" onClick={() => setEdit('new')}>
+            + Dompet
+          </button>
+        </div>
       </header>
 
       <section className="hero hero-sm">

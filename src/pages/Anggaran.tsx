@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { get, post, put } from '../api';
 import { useData } from '../data';
 import { Chips, ErrorBox, Loading, MoneyInput, MonthPicker, Sheet, toast } from '../components/ui';
-import { monthLabel, rupiah, shiftMonth, type Owner } from '../../shared/logic';
+import { monthLabel, shiftMonth, type Owner } from '../../shared/logic';
+import { rupiah } from '../money';
 
 type F = 'semua' | Owner;
 export interface Budget {

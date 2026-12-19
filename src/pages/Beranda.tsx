@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { get } from '../api';
 import { useData } from '../data';
-import { Chips, ErrorBox, Loading, MonthPicker } from '../components/ui';
+import { Chips, ErrorBox, EyeToggle, Loading, MonthPicker } from '../components/ui';
+import { InstallBanner } from '../install';
 import { TxRow } from '../components/TxRow';
-import { OWNER_LABEL, USER_LABEL, WALLET_TYPE_LABEL, rupiah, type Owner } from '../../shared/logic';
+import { OWNER_LABEL, USER_LABEL, WALLET_TYPE_LABEL, type Owner } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { Tx, Wallet } from '../types';
 import { BudgetRow, budgetState, type Budget } from './Anggaran';
 
@@ -54,12 +56,18 @@ export default function Beranda() {
           <h1>{USER_LABEL[me]}</h1>
         </div>
         <div className="head-actions">
-          <MonthPicker month={month} onChange={setMonth} />
+          <EyeToggle />
           <a href="#/lainnya" className="icon-btn gear" aria-label="Lainnya: kategori, PIN, riwayat, keluar">
             ⚙️
           </a>
         </div>
       </header>
+
+      <InstallBanner />
+
+      <div className="row-month">
+        <MonthPicker month={month} onChange={setMonth} />
+      </div>
 
       <Chips<Filter>
         small

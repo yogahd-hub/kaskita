@@ -1,5 +1,5 @@
 // Service worker sederhana: tampilan bisa dibuka cepat, data selalu diambil langsung dari server.
-const CACHE = 'kaskita-v1';
+const CACHE = 'kaskita-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg'])));

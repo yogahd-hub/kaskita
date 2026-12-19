@@ -3,7 +3,8 @@ import { get } from '../api';
 import { useData } from '../data';
 import { Chips, ErrorBox, Loading, MonthPicker } from '../components/ui';
 import { TxRow } from '../components/TxRow';
-import { dateLabel, rupiah, type Owner, type TxKind } from '../../shared/logic';
+import { dateLabel, type Owner, type TxKind } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { Tx } from '../types';
 
 type OwnerF = 'semua' | Owner;

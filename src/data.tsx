@@ -20,6 +20,8 @@ interface DataCtx {
   reload: () => Promise<void>;
   openTx: (tx?: any, preset?: TxPreset) => void;
   ai: boolean;
+  hidden: boolean;
+  toggleHidden: () => void;
 }
 
 const Ctx = createContext<DataCtx>(null as any);
@@ -30,8 +32,12 @@ export function DataProvider({
   today,
   openTx,
   ai,
+  hidden,
+  toggleHidden,
   children,
 }: {
+  hidden: boolean;
+  toggleHidden: () => void;
   me: UserId;
   today: string;
   ai: boolean;
@@ -63,6 +69,6 @@ export function DataProvider({
   }, [reload]);
 
   return (
-    <Ctx.Provider value={{ me, today, wallets, categories, loading, error, version, reload, openTx, ai }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ me, today, wallets, categories, loading, error, version, reload, openTx, ai, hidden, toggleHidden }}>{children}</Ctx.Provider>
   );
 }

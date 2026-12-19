@@ -1,5 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { monthLabel, rupiah, shiftMonth } from '../../shared/logic';
+import { useData } from '../data';
+import { monthLabel, shiftMonth } from '../../shared/logic';
+import { rupiah } from '../money';
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -155,7 +157,7 @@ export function Toaster() {
     toastFn = (m) => {
       setMsg(m);
       clearTimeout(t);
-      t = setTimeout(() => setMsg(null), 2600);
+      t = setTimeout(() => setMsg(null), Math.max(2600, m.length * 60));
     };
   }, []);
   return msg ? (
@@ -204,5 +206,20 @@ export function PinPad({ onDigit, onBack, disabled }: { onDigit: (d: string) => 
         ),
       )}
     </div>
+  );
+}
+
+export function EyeToggle() {
+  const { hidden, toggleHidden } = useData();
+  return (
+    <button
+      className="icon-btn gear"
+      onClick={toggleHidden}
+      aria-pressed={hidden}
+      aria-label={hidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+      title={hidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
+    >
+      {hidden ? '🙈' : '👁️'}
+    </button>
   );
 }

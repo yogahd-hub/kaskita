@@ -11,6 +11,7 @@ import Lainnya from './pages/Lainnya';
 import Anggaran from './pages/Anggaran';
 import Laporan from './pages/Laporan';
 import type { TxPreset } from './data';
+import { isHidden, setHiddenFlag } from './money';
 import type { UserId } from '../shared/logic';
 import type { Tx } from './types';
 
@@ -49,6 +50,11 @@ export default function App() {
   const [err, setErr] = useState('');
   const [txSheet, setTxSheet] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null);
   const hash = useHash();
+  const [hidden, setHidden] = useState(isHidden());
+  const toggleHidden = useCallback(() => {
+    setHiddenFlag(!isHidden());
+    setHidden(isHidden());
+  }, []);
 
   const loadStatus = useCallback(() => {
     setErr('');
@@ -60,6 +66,14 @@ export default function App() {
   useEffect(() => setUnauthorizedHandler(() => setStatus((s) => (s ? { ...s, me: null } : s))), []);
 
   const openTx = useCallback((tx?: Tx, preset?: TxPreset) => setTxSheet({ tx, preset }), []);
+
+  // Pintasan dari ikon aplikasi: kaskita…/#/catat langsung membuka form catat.
+  useEffect(() => {
+    if (status?.me && hash.startsWith('#/catat')) {
+      location.replace('#/beranda');
+      openTx();
+    }
+  }, [hash, status?.me, openTx]);
 
   if (err)
     return (
@@ -77,7 +91,7 @@ export default function App() {
   const current = PAGES.includes(tab) ? tab : 'beranda';
 
   return (
-    <DataProvider key={status.me} me={status.me} today={status.today} ai={status.ai} openTx={openTx}>
+    <DataProvider key={status.me} me={status.me} today={status.today} ai={status.ai} hidden={hidden} toggleHidden={toggleHidden} openTx={openTx}>
       <main className="app">
         <ErrorBoundary key={hash}>
           {current === 'beranda' && <Beranda />}

@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { get, post, put } from '../api';
 import { useData } from '../data';
 import { Chips, ErrorBox, Loading, Sheet, toast } from '../components/ui';
-import { USER_LABEL, isPin, rupiah, type UserId } from '../../shared/logic';
+import { USER_LABEL, isPin, type UserId } from '../../shared/logic';
+import { rupiah } from '../money';
 import type { AuditRow, Category } from '../types';
+import { INSTALL_HELP_IOS, INSTALL_HELP_OTHER, useInstall } from '../install';
 
 export default function Lainnya({ sub, onLogout }: { sub: string; onLogout: () => void }) {
   const { me } = useData();
   const [sheet, setSheet] = useState<'pin' | 'reset' | null>(null);
   const partner: UserId = me === 'suami' ? 'istri' : 'suami';
+  const inst = useInstall();
 
   if (sub === 'kategori') return <Kategori />;
   if (sub === 'riwayat') return <Riwayat />;
@@ -35,6 +38,16 @@ export default function Lainnya({ sub, onLogout }: { sub: string; onLogout: () =
         <a href="#/lainnya/riwayat">
           🕘 Riwayat perubahan <span>›</span>
         </a>
+        {!inst.installed && (
+          <button
+            onClick={async () => {
+              if (inst.canPrompt) await inst.install();
+              else toast(inst.ios ? INSTALL_HELP_IOS : INSTALL_HELP_OTHER);
+            }}
+          >
+            📲 Pasang sebagai aplikasi <span>›</span>
+          </button>
+        )}
         <button onClick={() => setSheet('pin')}>
           🔑 Ganti PIN saya <span>›</span>
         </button>

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { get, post } from '../api';
 import { useData } from '../data';
 import { Chips, ErrorBox, Loading, MonthPicker, toast } from '../components/ui';
-import { USER_LABEL, monthLabel, rupiah, type Owner } from '../../shared/logic';
+import { USER_LABEL, monthLabel, type Owner } from '../../shared/logic';
+import { isHidden, rupiah } from '../money';
 
 type F = 'semua' | Owner;
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -10,6 +11,7 @@ const shortMonth = (m: string) => BULAN[Number(m.slice(5)) - 1];
 
 /** Angka ringkas untuk sumbu: 1,5 jt / 250 rb. */
 function compact(n: number) {
+  if (isHidden()) return n === 0 ? '0' : '•••';
   if (n >= 1_000_000) return (n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' jt';
   if (n >= 1_000) return Math.round(n / 1_000) + ' rb';
   return String(n);
