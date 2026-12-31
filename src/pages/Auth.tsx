@@ -176,3 +176,51 @@ export function Login({ onLogin, locks }: { onLogin: (me: UserId) => void; locks
     </div>
   );
 }
+
+export function LockScreen({ me, onUnlock, onSwitch }: { me: UserId; onUnlock: () => void; onSwitch: () => void }) {
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState(0);
+  useEffect(() => {
+    if (!locked) return;
+    const t = setInterval(() => setLocked((l) => Math.max(0, l - 1)), 1000);
+    return () => clearInterval(t);
+  }, [locked > 0]);
+  const done = useCallback(
+    async (pin: string) => {
+      setBusy(true);
+      setMsg('');
+      try {
+        await post('/unlock', { pin });
+        onUnlock();
+      } catch (e) {
+        const err = e as ApiError;
+        setMsg(err.message);
+        if (err.data?.locked_seconds) setLocked(err.data.locked_seconds);
+        pp.setPin('');
+        setBusy(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const pp = usePin(done, busy || !!locked);
+  return (
+    <div className="auth">
+      <Brand sub="Terkunci karena lama tidak dipakai" />
+      <div className="auth-card">
+        <h2>
+          {me === 'suami' ? '👨' : '👩'} PIN {USER_LABEL[me]}
+        </h2>
+        <PinDots length={pp.pin.length} />
+        <p className="auth-msg" role="alert">
+          {locked ? `Terkunci. Coba lagi dalam ${Math.floor(locked / 60)}:${String(locked % 60).padStart(2, '0')}` : msg}
+        </p>
+        <PinPad onDigit={pp.digit} onBack={pp.back} disabled={busy || !!locked} />
+        <button className="link" onClick={onSwitch}>
+          Bukan {USER_LABEL[me]}? Ganti pengguna
+        </button>
+      </div>
+    </div>
+  );
+}

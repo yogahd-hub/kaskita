@@ -168,6 +168,12 @@ check(ai.status === 503 && ai.data.error, 'AI gagal ditangani dengan pesan jelas
 const ast = (await api('suami', 'GET', '/api/ai/status')).data;
 check(ast.remaining === ast.limit, 'kegagalan AI tidak memakan kuota');
 
+// Buka kunci otomatis
+check((await api('suami', 'POST', '/api/unlock', { pin: '0000' })).status === 401, 'buka kunci: PIN salah ditolak');
+check((await api('suami', 'POST', '/api/unlock', { pin: '4321' })).status === 200, 'buka kunci: PIN benar');
+check((await api(null, 'POST', '/api/unlock', { pin: '4321' })).status === 401, 'buka kunci tanpa sesi ditolak');
+check((await api('suami', 'GET', '/api/wallets')).status === 200, 'sesi tetap jalan setelah buka kunci');
+
 check((await api('suami', 'POST', '/api/logout')).status === 200, 'keluar');
 check((await api('suami', 'GET', '/api/wallets')).status === 401, 'setelah keluar ditolak');
 

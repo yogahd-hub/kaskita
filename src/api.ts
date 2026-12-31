@@ -33,7 +33,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
     if (!res.ok) throw new ApiError('Server sedang bermasalah. Coba lagi sebentar.', res.status);
   }
   if (!res.ok) {
-    if (res.status === 401 && path !== '/login' && path !== '/pin') onUnauthorized();
+    if (res.status === 401 && path !== '/login' && path !== '/pin' && path !== '/unlock') onUnauthorized();
     throw new ApiError(data.error || 'Terjadi kesalahan.', res.status, data);
   }
   return data as T;

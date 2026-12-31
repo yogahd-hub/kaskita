@@ -1,52 +1,42 @@
 import { useEffect, useState } from 'react';
 import { get } from '../api';
 import { useData } from '../data';
-import { Chips, ErrorBox, EyeToggle, Loading, MonthPicker } from '../components/ui';
+import { ErrorBox, EyeToggle, Loading } from '../components/ui';
 import { InstallBanner } from '../install';
-import { TxRow } from '../components/TxRow';
 import { OWNER_LABEL, USER_LABEL, WALLET_TYPE_LABEL, type Owner } from '../../shared/logic';
 import { rupiah } from '../money';
-import type { Tx, Wallet } from '../types';
-import { BudgetRow, budgetState, type Budget } from './Anggaran';
+import { budgetState, type Budget } from './Anggaran';
+import type { Wallet } from '../types';
 
-type Filter = 'semua' | Owner;
+const ICON = { tunai: '💵', bank: '🏦', ewallet: '📱' } as const;
 
+/**
+ * Beranda dibuat polos supaya aman dibuka di tempat umum: hanya dompet (nominal tersembunyi),
+ * tombol cepat, dan peringatan pos tanpa angka. Ringkasan dan riwayat ada di Laporan/Transaksi.
+ */
 export default function Beranda() {
-  const { today, version, openTx, me } = useData();
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [filter, setFilter] = useState<Filter>('semua');
-  const [data, setData] = useState<any>(null);
-  const [err, setErr] = useState('');
+  const { today, version, openTx, me, wallets, loading, error, reload } = useData();
+  const [budgets, setBudgets] = useState<Budget[] | null>(null);
 
-  const load = () => {
-    setErr('');
-    get(`/dashboard?month=${month}`)
-      .then(setData)
-      .catch((e) => setErr(e.message));
-  };
-  useEffect(load, [month, version]);
+  useEffect(() => {
+    get(`/budgets?month=${today.slice(0, 7)}`)
+      .then((d) => setBudgets(d.budgets))
+      .catch(() => setBudgets([]));
+  }, [today, version]);
 
-  if (err) return <ErrorBox error={err} onRetry={load} />;
-  if (!data) return <Loading />;
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (loading) return <Loading />;
 
-  const owners: Owner[] = filter === 'semua' ? ['bersama', 'suami', 'istri'] : [filter];
-  const masuk = owners.reduce((s, o) => s + data.summary[o].masuk, 0);
-  const keluar = owners.reduce((s, o) => s + data.summary[o].keluar, 0);
-  const wallets: Wallet[] = data.wallets.filter((w: Wallet) => filter === 'semua' || w.owner === filter);
-  const total = wallets.reduce((s, w) => s + w.balance, 0);
-
-  const catMap = new Map<number, { name: string; icon: string; total: number }>();
-  for (const r of data.by_category as any[]) {
-    if (!owners.includes(r.owner)) continue;
-    const c = catMap.get(r.id) ?? { name: r.name, icon: r.icon, total: 0 };
-    c.total += r.total;
-    catMap.set(r.id, c);
-  }
-  const budgets: Budget[] = (data.budgets as Budget[]).filter((b) => owners.includes(b.owner));
-  const unallocated = masuk - budgets.reduce((s2, b) => s2 + b.amount, 0);
-  const alerts = budgets.filter((b) => budgetState(b).pct >= 80).sort((a, b) => budgetState(b).pct - budgetState(a).pct);
-  const cats = [...catMap.values()].sort((a, b) => b.total - a.total).slice(0, 5);
-  const maxCat = cats[0]?.total || 1;
+  const active = wallets.filter((w) => !w.archived);
+  const total = active.reduce((s, w) => s + w.balance, 0);
+  const over = (budgets ?? []).filter((b) => budgetState(b).pct >= 100).length;
+  const warn = (budgets ?? []).filter((b) => {
+    const p = budgetState(b).pct;
+    return p >= 80 && p < 100;
+  }).length;
+  const groups = (['bersama', 'suami', 'istri'] as Owner[])
+    .map((o) => ({ o, list: active.filter((w) => w.owner === o) }))
+    .filter((g) => g.list.length);
 
   return (
     <div className="page">
@@ -65,140 +55,54 @@ export default function Beranda() {
 
       <InstallBanner />
 
-      <div className="row-month">
-        <MonthPicker month={month} onChange={setMonth} />
+      <div className="total-line">
+        <span>Total semua dompet</span>
+        <b className={total < 0 ? 'neg' : ''}>{rupiah(total)}</b>
       </div>
 
-      <Chips<Filter>
-        small
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'semua', label: 'Semua' },
-          { value: 'bersama', label: 'Bersama' },
-          { value: 'suami', label: 'Suami' },
-          { value: 'istri', label: 'Istri' },
-        ]}
-      />
+      <div className="quick">
+        <button className="btn btn-primary" onClick={() => openTx()}>
+          + Catat
+        </button>
+        <button className="btn" onClick={() => openTx(undefined, { kind: 'transfer' })} disabled={active.length < 2}>
+          ⇄ Transfer
+        </button>
+      </div>
 
-      <section className="hero">
-        <p>Total saldo {filter === 'semua' ? 'semua dompet' : OWNER_LABEL[filter].toLowerCase()}</p>
-        <strong className={total < 0 ? 'neg' : ''}>{rupiah(total)}</strong>
-        <div className="hero-row">
-          <div>
-            <span>Pemasukan</span>
-            <b>{rupiah(masuk)}</b>
-          </div>
-          <div>
-            <span>Pengeluaran</span>
-            <b>{rupiah(keluar)}</b>
-          </div>
-          <div>
-            <span>Selisih</span>
-            <b>{(masuk - keluar > 0 ? '+' : '') + rupiah(masuk - keluar)}</b>
-          </div>
-        </div>
-      </section>
+      {(over > 0 || warn > 0) && (
+        <a href="#/anggaran" className="pos-alert">
+          {over > 0 && <span>⛔ {over} pos lewat jatah</span>}
+          {warn > 0 && <span>⚠️ {warn} pos hampir habis</span>}
+          <b>›</b>
+        </a>
+      )}
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Dompet</h2>
-          <a href="#/dompet" className="link">
-            Kelola
+      {active.length === 0 ? (
+        <div className="state">
+          <p>Belum ada dompet. Tambahkan tempat uang kalian, misalnya Tunai, BCA, atau GoPay.</p>
+          <a className="btn btn-primary" href="#/dompet">
+            + Tambah dompet
           </a>
         </div>
-        {wallets.length === 0 ? (
-          <p className="muted">
-            {data.wallets.length === 0 ? (
-              <>
-                Belum ada dompet. <a href="#/dompet">Tambah dompet pertama</a> untuk mulai mencatat.
-              </>
-            ) : (
-              'Tidak ada dompet untuk pilihan ini.'
-            )}
-          </p>
-        ) : (
-          <ul className="wlist">
-            {wallets.map((w) => (
-              <li key={w.id}>
-                <a href={`#/transaksi?wallet=${w.id}`}>
+      ) : (
+        groups.map((g) => (
+          <section key={g.o}>
+            <h2 className="group-title">{OWNER_LABEL[g.o]}</h2>
+            <div className="wgrid">
+              {g.list.map((w: Wallet) => (
+                <a key={w.id} className="wcard" href={`#/transaksi?wallet=${w.id}`}>
                   <span className={'w-ic w-' + w.type} aria-hidden>
-                    {w.type === 'tunai' ? '💵' : w.type === 'bank' ? '🏦' : '📱'}
+                    {ICON[w.type]}
                   </span>
-                  <span className="w-main">
-                    <b>{w.name}</b>
-                    <small>
-                      {WALLET_TYPE_LABEL[w.type]} · {OWNER_LABEL[w.owner]}
-                    </small>
-                  </span>
-                  <span className={'w-bal' + (w.balance < 0 ? ' neg' : '')}>{rupiah(w.balance)}</span>
+                  <b className="wcard-name">{w.name}</b>
+                  <small>{WALLET_TYPE_LABEL[w.type]}</small>
+                  <strong className={w.balance < 0 ? 'neg' : ''}>{rupiah(w.balance)}</strong>
                 </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {budgets.length > 0 && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Pos Anggaran</h2>
-            <a href="#/anggaran" className="link">
-              Semua pos
-            </a>
-          </div>
-          <p className={'unalloc' + (unallocated < 0 ? ' neg' : '')}>
-            Belum dianggarkan: <b>{rupiah(unallocated)}</b>
-            {unallocated < 0 && ' (pos melebihi pemasukan)'}
-          </p>
-          {alerts.length === 0 ? (
-            <p className="muted small">✓ Semua pos masih aman.</p>
-          ) : (
-            <div className="budgets">
-              {alerts.map((b) => (
-                <BudgetRow key={b.id} b={b} onClick={() => (location.hash = '#/anggaran')} />
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        ))
       )}
-
-      {cats.length > 0 && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Pengeluaran terbesar</h2>
-          </div>
-          <ul className="bars">
-            {cats.map((c) => (
-              <li key={c.name}>
-                <div className="bar-label">
-                  <span>
-                    {c.icon} {c.name}
-                  </span>
-                  <b>{rupiah(c.total)}</b>
-                </div>
-                <div className="bar">
-                  <span style={{ width: `${Math.max(3, (c.total / maxCat) * 100)}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="card">
-        <div className="card-head">
-          <h2>Terakhir dicatat</h2>
-          <a href="#/transaksi" className="link">
-            Semua
-          </a>
-        </div>
-        {data.recent.length === 0 ? (
-          <p className="muted">Belum ada transaksi. Tekan tombol + untuk mencatat.</p>
-        ) : (
-          (data.recent as Tx[]).map((t) => <TxRow key={t.id} tx={t} onClick={() => openTx(t)} />)
-        )}
-      </section>
     </div>
   );
 }

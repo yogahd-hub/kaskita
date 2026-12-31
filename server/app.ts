@@ -211,9 +211,8 @@ on('POST', '/api/setup', async (ctx) => {
   return { ok: true };
 });
 
-on('POST', '/api/login', async (ctx) => {
-  const user = oneOf(ctx.body.user, USERS, 'Pengguna');
-  const pin = ctx.body.pin;
+/** Cek PIN dengan hitungan salah dan kunci 5 menit; dipakai untuk masuk dan buka kunci. */
+async function checkPin(ctx: Ctx, user: UserId, pin: unknown) {
   if (!isPin(pin)) fail('PIN harus 4 angka.');
   const u = await ctx.db.prepare(`SELECT * FROM users WHERE id=?`).bind(user).first<any>();
   if (!u) fail('Aplikasi belum diatur.', 409);
@@ -221,7 +220,7 @@ on('POST', '/api/login', async (ctx) => {
     const sec = Math.ceil((u.locked_until - now()) / 1000);
     fail(`Terlalu banyak salah PIN. Coba lagi dalam ${Math.ceil(sec / 60)} menit.`, 429, { locked_seconds: sec });
   }
-  const ok = safeEqual(await hashPin(pin, u.pin_salt), u.pin_hash);
+  const ok = safeEqual(await hashPin(pin as string, u.pin_salt), u.pin_hash);
   if (!ok) {
     const failed = u.failed + 1;
     if (failed >= MAX_FAILS) {
@@ -235,11 +234,23 @@ on('POST', '/api/login', async (ctx) => {
     await ctx.db.prepare(`UPDATE users SET failed=? WHERE id=?`).bind(failed, user).run();
     fail(`PIN salah. Sisa ${MAX_FAILS - failed} kali percobaan.`, 401, { remaining: MAX_FAILS - failed });
   }
-  await ctx.db.prepare(`UPDATE users SET failed=0, locked_until=0 WHERE id=?`).bind(user).run();
+  if (u.failed) await ctx.db.prepare(`UPDATE users SET failed=0, locked_until=0 WHERE id=?`).bind(user).run();
+}
+
+on('POST', '/api/login', async (ctx) => {
+  const user = oneOf(ctx.body.user, USERS, 'Pengguna');
+  await checkPin(ctx, user, ctx.body.pin);
   await createSession(ctx, user);
   ctx.user = user;
   await audit(ctx, 'masuk', 'users', null, {});
   return { ok: true, me: user };
+});
+
+// Buka kunci otomatis (sesi tetap, hanya PIN dicek ulang).
+on('POST', '/api/unlock', async (ctx) => {
+  const me = need(ctx);
+  await checkPin(ctx, me, ctx.body.pin);
+  return { ok: true };
 });
 
 on('POST', '/api/logout', async (ctx) => {

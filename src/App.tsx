@@ -11,7 +11,9 @@ import Lainnya from './pages/Lainnya';
 import Anggaran from './pages/Anggaran';
 import Laporan from './pages/Laporan';
 import type { TxPreset } from './data';
-import { isHidden, setHiddenFlag } from './money';
+import { isHidden, onHiddenChange, setHiddenFlag } from './money';
+import { useAutoLock } from './lock';
+import { LockScreen } from './pages/Auth';
 import type { UserId } from '../shared/logic';
 import type { Tx } from './types';
 
@@ -51,10 +53,9 @@ export default function App() {
   const [txSheet, setTxSheet] = useState<{ tx?: Tx; preset?: TxPreset } | null>(null);
   const hash = useHash();
   const [hidden, setHidden] = useState(isHidden());
-  const toggleHidden = useCallback(() => {
-    setHiddenFlag(!isHidden());
-    setHidden(isHidden());
-  }, []);
+  useEffect(() => onHiddenChange(setHidden), []);
+  const toggleHidden = useCallback(() => setHiddenFlag(!isHidden()), []);
+  const lock = useAutoLock(!!status?.me);
 
   const loadStatus = useCallback(() => {
     setErr('');
@@ -83,7 +84,22 @@ export default function App() {
     );
   if (!status) return <Loading />;
   if (status.setup_needed) return <Setup onDone={loadStatus} />;
-  if (!status.me) return <Login locks={status.locks} onLogin={(me) => setStatus({ ...status, me })} />;
+  if (!status.me) return <Login locks={status.locks} onLogin={(me) => {
+          lock.unlock();
+          setStatus({ ...status, me });
+        }} />;
+
+  if (lock.locked)
+    return (
+      <LockScreen
+        me={status.me}
+        onUnlock={lock.unlock}
+        onSwitch={() => {
+          lock.unlock();
+          setStatus({ ...status, me: null });
+        }}
+      />
+    );
 
   const [path, qs] = hash.slice(2).split('?');
   const [tab, sub = ''] = path.split('/');
@@ -102,9 +118,11 @@ export default function App() {
           {current === 'lainnya' && <Lainnya sub={sub} onLogout={() => setStatus({ ...status, me: null })} />}
         </ErrorBoundary>
       </main>
-      <button className="fab" onClick={() => openTx()} aria-label="Catat transaksi">
-        +
-      </button>
+      {current !== 'beranda' && (
+        <button className="fab" onClick={() => openTx()} aria-label="Catat transaksi">
+          +
+        </button>
+      )}
       <nav className="tabbar">
         {TABS.map((t) => (
           <a key={t.id} href={'#/' + t.id} className={current === t.id ? 'on' : ''}>
